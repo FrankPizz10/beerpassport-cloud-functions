@@ -1,11 +1,39 @@
+rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Allow read and write access to the users collection for authenticated users
+    // BeerPassport clients do not access Firestore directly.
+    //
+    // Audit summary (December 2026, see PR_NOTES_FIRESTORE.md):
+    // - Mobile app: user profiles and tried/liked beers are served by the
+    //   Postgres-backed REST API using a Firebase Auth ID token. The
+    //   Firestore handle in Models/firebase.tsx is commented out, and no
+    //   Firestore call exists anywhere in the app. The only historical
+    //   client usage, a read of the whole "users" collection added in
+    //   April 2023, was removed in October 2023.
+    // - Admin web app: a Firestore instance is initialized but never
+    //   called; only Firebase Auth is used.
+    // - Cloud Functions and the API server use the Firebase Admin SDK,
+    //   which bypasses security rules entirely, so denying client access
+    //   here does not affect any backend.
+    //
+    // Both paths below are therefore denied to every client, including
+    // the document owner. The denials are spelled out with `if false`
+    // because the rules compiler rejects a match body with no
+    // declarations; the effect is identical to Firestore's default deny,
+    // which also covers every other path (no other match blocks exist).
+    //
+    // If a future client genuinely needs Firestore access to a user's own
+    // documents, narrow these rules to an owner-only grant, e.g.
+    //   allow read, write: if request.auth != null
+    //                        && request.auth.uid == userId;
+    // and update the emulator tests in test/firestore.rules.test.js in
+    // the same change. Never restore unconditional access.
     match /users/{userId} {
-      allow read, write;
+      allow read, write: if false;
     }
     match /users/{userId}/tried/{documentId} {
-    	allow create, read, write;
+      allow read, write: if false;
     }
   }
 }
